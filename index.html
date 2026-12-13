@@ -62,7 +62,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </header>
 <nav id="nav"></nav>
 <main id="main"></main>
-<footer class="muted" style="text-align:center;padding:12px">نسخه ۱۶</footer>
+<footer class="muted" style="text-align:center;padding:12px">نسخه ۱۹</footer>
 <div id="print"></div>
 
 <script>
@@ -73,11 +73,11 @@ const REPTYPES=["فوکل پاینت کلیدی","فوکل پاینت مردان
 const ECON=["غنی","متوسط","فقیر","فقیرتر"];
 const VSTAT=["تکمیل‌شده","در جریان","تکمیل‌نشده"];
 // سطح دسترسی: ویرایش در کدام بخش‌ها
-const ROLES={"مدیر سیستم":{edit:["fam","rep","vis","arc","stat","note"],del:true},"مشاهده‌گر":{edit:[]}};
-const TABS=[["note","یادداشت روزمره"],["fam","خانواده‌ها"],["rep","نمایندگان و کمیته‌ها"],["vis","بازدیدها"],["arc","آرشیف پوستر و نقشه"],["stat","آمار قریه‌ها"],["dash","گزارش‌ها"]];
+const ROLES={"مدیر سیستم":{edit:["fam","rep","vis","arc","stat","note","mah"],del:true},"مشاهده‌گر":{edit:[]}};
+const TABS=[["note","یادداشت روزمره"],["fam","خانواده‌ها"],["rep","نمایندگان و کمیته‌ها"],["vis","بازدیدها"],["arc","آرشیف پوستر و نقشه"],["mah","تفکیک محله"],["stat","آمار قریه‌ها"],["dash","گزارش‌ها"]];
 
-let db={fam:[],rep:[],vis:[],arc:[],stats:[],notes:[],seq:0};
-let role="مدیر سیستم",tab="dash",flt={fam:{v:"",q:"",e:""},rep:{v:"",t:""},vis:{v:""},arc:{v:"",t:""},dash:{v:""},stat:{v:""},note:{r:"month",q:""}};
+let db={fam:[],rep:[],vis:[],arc:[],stats:[],notes:[],mahalas:[],seq:0};
+let role="مدیر سیستم",tab="dash",flt={fam:{v:"",q:"",e:""},rep:{v:"",t:""},vis:{v:""},arc:{v:"",t:""},dash:{v:""},stat:{v:""},note:{r:"month",q:""},mah:{v:""}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const today=()=>new Date().toISOString().slice(0,10);
@@ -90,13 +90,13 @@ const famOf=r=>db.fam.find(x=>same(r,x));
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
 
 /* ذخیره‌سازی در IndexedDB (روی همین دستگاه) */
-const COLS=["fam","rep","vis","arc","stats","notes"];
+const COLS=["fam","rep","vis","arc","stats","notes","mahalas"];
 let pend=[];
 const touch=(c,r)=>{r._u=Date.now();pend.push({c,r})};
 let lastId=0;const newId=()=>{let i=Date.now()*1000+Math.floor(Math.random()*1000);if(i<=lastId)i=lastId+1;lastId=i;return i};
 const untouch=(c,id)=>{pend.push({c,id});if(c!=="notes"&&localStorage.getItem("av_fb"))localStorage.setItem("av_tomb",JSON.stringify([...JSON.parse(localStorage.getItem("av_tomb")||"[]"),{c,id,u:Date.now()}]))};
 const viewOnly=()=>role==="مشاهده‌گر";
-const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("afghanaid_vis",4);
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open("afghanaid_vis",5);
  r.onupgradeneeded=e=>{const d=r.result,tx=r.transaction;COLS.forEach(c=>{if(!d.objectStoreNames.contains(c))d.createObjectStore(c,{keyPath:"id"})});if(!d.objectStoreNames.contains("kv"))d.createObjectStore("kv");
   if(e.oldVersion===1){tx.objectStore("kv").get("db").onsuccess=ev=>{const o=ev.target.result;if(o){COLS.forEach(c=>(o[c]||[]).forEach(x=>tx.objectStore(c).put(x)));tx.objectStore("kv").put(o.seq||0,"seq")}}}};
  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
@@ -156,7 +156,7 @@ const vsel=(k,all=true)=>`<select data-f="${k}" data-g="v">${all?'<option value=
 function del(k,id){if(!ROLES[role].del)return toast("فقط مدیر سیستم می‌تواند حذف کند");if(!confirm("حذف دائمی شود؟"))return;db[k]=db[k].filter(x=>x.id!==id);untouch(k,id);save();render()}
 
 /* ۱. خانواده‌ها */
-const mahalasOf=v=>[...new Set([...db.fam,...db.rep].filter(x=>x.mahala&&(!v||x.village===v)).map(x=>norm(x.mahala)))].sort((a,b)=>a.localeCompare(b,"fa"));
+const mahalasOf=v=>[...new Set([...db.fam,...db.rep,...db.stats,...db.mahalas].filter(x=>x.mahala&&(!v||x.village===v)).map(x=>norm(x.mahala)))].sort((a,b)=>a.localeCompare(b,"fa"));
 const famFields=(x)=>[{k:"village",l:"نام قریه",t:"select",o:VILLAGES,req:1},{k:"mahala",l:"نام محله (بنویسید)",req:1,opts:()=>mahalasOf("")},{k:"econ",l:"وضعیت اقتصادی",t:"select",o:(x&&x.econ&&!["فقیر","فقیرتر"].includes(x.econ)?ECON:["فقیر","فقیرتر"]),req:1},{k:"name",l:"اسم",req:1},{k:"father",l:"ولد (نام پدر)"},{k:"phone",l:"شماره تماس",t:"tel"},{k:"idNo",l:"نمبر تذکره"},{k:"idPhoto",l:"عکس تذکره (برای فقیرتر ضروری، برای فقیر اختیاری)",t:"photos",one:1},{k:"formNo",l:"نمبر فورم"},{k:"head",l:"سرپرست خانواده (مرد یا زن)",t:"select",o:["مرد","زن"]},{k:"males",l:"تعداد ذکور",t:"number",show:v=>v.econ==="فقیرتر"},{k:"females",l:"تعداد اناث",t:"number",show:v=>v.econ==="فقیرتر"},{k:"h100",l:"سرپرست ۱۰۰ دالر می‌گیرد",t:"check",show:v=>v.econ==="فقیرتر"},{k:"h230",l:"سرپرست ۲۳۰ دالر می‌گیرد",t:"check",show:v=>v.econ==="فقیرتر"},{k:"w230",l:"همسر ۲۳۰ دالر می‌گیرد",t:"check",show:v=>v.econ==="فقیرتر"&&v.head==="مرد"},{k:"wName",l:"نام همسر",show:v=>v.econ==="فقیرتر"&&v.head==="مرد"&&v.w230},{k:"d230",l:"دختر ۲۳۰ دالر می‌گیرد",t:"check",show:v=>v.econ==="فقیرتر"&&v.head==="مرد"},{k:"dName",l:"نام دختر",show:v=>v.econ==="فقیرتر"&&v.head==="مرد"&&v.d230}];
 function editFam(id,pre){const x=db.fam.find(f=>f.id===id)||{};form(id?"ویرایش خانواده":"ثبت خانواده جدید",famFields(id?x:(pre||{})),id?x:(pre||{}),t=>{const ae=checkAlloc(t);if(ae)return ae;if(t.econ==="فقیرتر"&&!t.head)return"سرپرست (مرد یا زن) برای فقیرتر لازم است";if(t.econ==="فقیرتر"&&!(t.idPhoto&&t.idPhoto[0]))return"عکس تذکره برای فقیرتر ضروری است";
   if(t.idNo&&db.fam.some(f=>f.idNo===t.idNo&&f.id!==id))return"این شماره تذکره قبلاً ثبت شده است";
@@ -300,9 +300,10 @@ function fbOff(){if(!confirm("اتصال آنلاین قطع شود؟ معلوم
 function mahalaRows(v){const m=new Map();const get=(vil,mah)=>{const mm=norm(mah)||"بدون محله",k=vil+"|"+mm;if(!m.has(k))m.set(k,{v:vil,m:mm,g:0,mt:0,p:0,q:0,mal:0,fem:0,d1:0,d2:0});return m.get(k)};
  db.fam.filter(x=>!v||x.village===v).forEach(x=>{const a=get(x.village,x.mahala);if(x.econ==="فقیر")a.p++;else if(x.econ==="فقیرتر"){a.q++;if(x.h100)a.d1++;a.d2+=(x.h230?1:0)+(x.w230?1:0)+(x.d230?1:0)}else if(x.econ==="غنی")a.g++;else if(x.econ==="متوسط")a.mt++;a.mal+=+x.males||0;a.fem+=+x.females||0});
  db.stats.filter(x=>!v||x.village===v).forEach(x=>{const a=get(x.village,x.mahala);if(x.cat==="غنی")a.g+=+x.families||0;else if(x.cat==="متوسط")a.mt+=+x.families||0;a.mal+=+x.males||0;a.fem+=+x.females||0});
+ db.mahalas.filter(x=>!v||x.village===v).forEach(x=>get(x.village,x.mahala));
  return[...m.values()].sort((a,b)=>(a.v+"|"+a.m).localeCompare(b.v+"|"+b.m,"fa"))}
 function mahalaCard(v){const R=mahalaRows(v);if(!R.length)return"";const th='style="padding:5px;border:1px solid var(--line);text-align:center"',tl='style="padding:5px;border:1px solid var(--line)"';const K=["g","mt","p","q","mal","fem","d1","d2"];const T={};K.forEach(k=>T[k]=0);
- let h=`<div class="card"><b>خانواده‌ها به تفکیک محله</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px"><tr style="background:var(--teal2)"><th ${tl}>محله</th><th ${th}>غنی</th><th ${th}>متوسط</th><th ${th}>فقیر</th><th ${th}>فقیرتر</th><th ${th}>جمع</th><th ${th}>ذکور</th><th ${th}>اناث</th><th ${th}>۱۰۰ دالر</th><th ${th}>۲۳۰ دالر</th></tr>`;
+ let h=`<div class="card"><b>تفکیک محله</b><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px"><tr style="background:var(--teal2)"><th ${tl}>محله</th><th ${th}>غنی</th><th ${th}>متوسط</th><th ${th}>فقیر</th><th ${th}>فقیرتر</th><th ${th}>جمع</th><th ${th}>ذکور</th><th ${th}>اناث</th><th ${th}>۱۰۰ دالر</th><th ${th}>۲۳۰ دالر</th></tr>`;
  R.forEach(a=>{K.forEach(k=>T[k]+=a[k]);h+=`<tr><td ${tl}>${esc(a.m)}${v?"":"<br><span class=\"muted\">"+a.v+"</span>"}</td><td ${th}>${a.g}</td><td ${th}>${a.mt}</td><td ${th}>${a.p}</td><td ${th}>${a.q}</td><td ${th}><b>${a.g+a.mt+a.p+a.q}</b></td><td ${th}>${a.mal}</td><td ${th}>${a.fem}</td><td ${th}>${a.d1}</td><td ${th}>${a.d2}</td></tr>`});
  return h+`<tr style="font-weight:700;background:var(--ink);color:var(--bg)"><td ${tl}>مجموع</td><td ${th}>${T.g}</td><td ${th}>${T.mt}</td><td ${th}>${T.p}</td><td ${th}>${T.q}</td><td ${th}>${T.g+T.mt+T.p+T.q}</td><td ${th}>${T.mal}</td><td ${th}>${T.fem}</td><td ${th}>${T.d1}</td><td ${th}>${T.d2}</td></tr></table></div></div>`}
 function exportMahala(v){csv("mahala-report.csv",[["قریه","محله","غنی","متوسط","فقیر","فقیرتر","جمع خانواده","ذکور","اناث","۱۰۰ دالر","۲۳۰ دالر"],...mahalaRows(v).map(a=>[a.v,a.m,a.g,a.mt,a.p,a.q,a.g+a.mt+a.p+a.q,a.mal,a.fem,a.d1,a.d2])])}
@@ -314,34 +315,35 @@ async function unzip(buf){const u8=new Uint8Array(buf),dv=new DataView(buf);let 
  const get=async name=>{const f=files[name];if(!f)return null;const ln=dv.getUint16(f.off+26,true),lx=dv.getUint16(f.off+28,true),st=f.off+30+ln+lx;const data=u8.subarray(st,st+f.csz);if(f.meth===0)return td.decode(data);const ds=new DecompressionStream("deflate-raw");const w=ds.writable.getWriter();w.write(data);w.close();return td.decode(await new Response(ds.readable).arrayBuffer())};
  return{get}}
 function parseSheet(doc,ss){const rows=[];doc.querySelectorAll("sheetData > row").forEach(r=>{const arr=[];r.querySelectorAll("c").forEach(c=>{const ref=c.getAttribute("r")||"";const col=ref.replace(/[0-9]/g,"").split("").reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;const t=c.getAttribute("t");let v="";if(t==="s"){const x=c.querySelector("v");v=x?ss[+x.textContent]:""}else if(t==="inlineStr"){v=[...c.querySelectorAll("t")].map(x=>x.textContent).join("")}else{const x=c.querySelector("v");v=x?x.textContent:""}if(col>=0)arr[col]=v});rows.push({n:+r.getAttribute("r")||rows.length+1,a:arr})});return rows}
-async function readXlsx(buf){const z=await unzip(buf);const dp=new DOMParser();const px=t=>dp.parseFromString(t,"application/xml");
+async function readXlsx(buf,skip){const z=await unzip(buf);const dp=new DOMParser();const px=t=>dp.parseFromString(t,"application/xml");
  const ss=[];const sst=await z.get("xl/sharedStrings.xml");if(sst){px(sst).querySelectorAll("si").forEach(si=>ss.push([...si.querySelectorAll("t")].map(t=>t.textContent).join("")))}
  const wb=px(await z.get("xl/workbook.xml")),rel=px(await z.get("xl/_rels/workbook.xml.rels"));const out=[];
- for(const sh of [...wb.querySelectorAll("sheets > sheet")]){const rid=sh.getAttribute("r:id");const rr=[...rel.querySelectorAll("Relationship")].find(r=>r.getAttribute("Id")===rid);if(!rr)continue;const t=rr.getAttribute("Target");const path=t.startsWith("/")?t.slice(1):"xl/"+t.replace(/^\.?\//,"");const xml=await z.get(path);if(!xml)continue;out.push({name:sh.getAttribute("name"),rows:parseSheet(px(xml),ss)})}
+ for(const sh of [...wb.querySelectorAll("sheets > sheet")]){if(skip&&skip(sh.getAttribute("name")))continue;const rid=sh.getAttribute("r:id");const rr=[...rel.querySelectorAll("Relationship")].find(r=>r.getAttribute("Id")===rid);if(!rr)continue;const t=rr.getAttribute("Target");const path=t.startsWith("/")?t.slice(1):"xl/"+t.replace(/^\.?\//,"");const xml=await z.get(path);if(!xml)continue;out.push({name:sh.getAttribute("name"),rows:parseSheet(px(xml),ss)})}
  return out}
 function readCsv(text){text=text.replace(/^\ufeff/,"");const first=text.split("\n")[0];const delim=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?";":",";const rows=[];let row=[],cur="",q=false,n=1;
  for(let i=0;i<text.length;i++){const ch=text[i];if(q){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}else if(ch==='"')q=true;else if(ch===delim){row.push(cur);cur=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&text[i+1]==="\n")i++;row.push(cur);cur="";rows.push({n:n++,a:row});row=[]}else cur+=ch}
  if(cur!==""||row.length){row.push(cur);rows.push({n:n++,a:row})}return rows}
 const mk=a=>Object.fromEntries(a.map(([h,k])=>[nz(h),k]));
 const M_FAM=mk([["قریه","village"],["محله","mahala"],["وضعیت","econ"],["اسم","name"],["ولد","father"],["نمبر تذکره","idNo"],["تذکره","idNo"],["نمبر فورم","formNo"],["شماره فورم","formNo"],["فورم","formNo"],["شماره تماس","phone"],["تماس","phone"],["تعداد ذکور","males"],["ذکور","males"],["تعداد اناث","females"],["اناث","females"],["سرپرست","head"],["سرپرست ۱۰۰ دالر","h100"],["سرپرست ۲۳۰ دالر","h230"],["همسر ۲۳۰ دالر","w230"],["نام همسر","wName"],["دختر ۲۳۰ دالر","d230"],["نام دختر","dName"]]);
-const M_STAT=mk([["قریه","village"],["محله","mahala"],["وضعیت","cat"],["تعداد سرپرست مرد","headM"],["تعداد سرپرست زن","headF"],["تعداد ذکور","males"],["ذکور","males"],["تعداد اناث","females"],["اناث","females"]]);
+const M_STAT=mk([["قریه","village"],["محله","mahala"],["وضعیت","cat"],["تعداد خانواده","families"],["تعداد سرپرست مرد","headM"],["تعداد سرپرست زن","headF"],["تعداد ذکور","males"],["ذکور","males"],["تعداد اناث","females"],["اناث","females"]]);
 const M_REP=mk([["بخش","type"],["وظیفه","type"],["قریه","village"],["اسم","name"],["ولد","father"],["محله","mahala"],["شماره تماس","phone"],["تماس","phone"],["نمبر تذکره","idNo"],["تذکره","idNo"],["جنسیت","gender"],["سن","age"],["شغل","job"]]);
 const M_VIS=mk([["قریه","village"],["شماره بازدید","no"],["عنوان بازدید","title"],["تاریخ بازدید","date"],["تاریخ","date"],["وضعیت بازدید","status"],["وضعیت","status"],["متن گزارش بازدید","report"],["متن گزارش","report"],["فعالیت‌های انجام‌شده","acts"],["مشکلات و چالش‌ها","probs"],["پیشنهادات","sugg"]]);
-const M_NOTE=mk([["تاریخ","date"],["قریه","village"],["جای","place"],["محل","place"],["کجا","place"],["فعالیت","activity"],["کار","activity"]]);
+const M_MAH=mk([["قریه","village"],["محله","mahala"]]);
+const M_NOTE=mk([["تاریخ","date"],["قریه","village"],["جای","place"],["محل","place"],["کجا","place"],["فعالیت","activity"],["کار","activity"],["شرح","activity"],["فعالیت یا شرح جلسه","activity"],["نوع","kind"],["شرکت‌کنندگان","participants"],["با چه کسانی","participants"],["موضوع","topic"],["موضوع جلسه","topic"],["تصمیم‌ها","decisions"],["تصمیم‌ها و کارهای بعدی","decisions"]]);
 const M_ARC=mk([["قریه","village"],["نوع پوستر یا نقشه","type"],["نوع","type"],["تاریخ آپلود","date"],["تاریخ","date"],["توضیحات","note"]]);
 const TRUEV=["بلی","بله","✓","✔","1","x","yes","true","درست"].map(nz);
 const num=v=>{const s=nz(v);if(s==="")return 0;const n=+s;return Number.isFinite(n)&&n>=0?Math.round(n):null};
 const toDate=v=>{let s=nz(v);if(!s)return"";if(/^\d{5}(\.\d+)?$/.test(s)){return new Date(Date.UTC(1899,11,30)+Math.floor(+s)*864e5).toISOString().slice(0,10)}const m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(!m)return null;let y=+m[1],mo=+m[2],d=+m[3];if(mo<1||mo>12||d<1||d>(y<1700?(mo<=6?31:30):31))return null;if(y<1700){const g=j2g(y,mo,d);y=g[0];mo=g[1];d=g[2]}const dt=new Date(Date.UTC(y,mo-1,d));if(dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;return isoOf(y,mo,d)};
-const mapHdr=(rows,map)=>{const hi=rows.findIndex((r,i)=>i<6&&(r.a||[]).filter(h=>map[nz(h)]).length>=2);if(hi<0)return null;return{hdr:(rows[hi].a||[]).map(h=>map[nz(h)]||null),data:rows.slice(hi+1)}};
+const mapHdr=(rows,map)=>{const hi=rows.findIndex((r,i)=>i<6&&(r.a||[]).filter(h=>map[nz(h)]).length>=2);if(hi<0)return null;return{hdr:(rows[hi].a||[]).map(h=>map[nz(h)]||null),h:rows[hi].a||[],data:rows.slice(hi+1)}};
 const rowObj=(hdr,row)=>{const o={};hdr.forEach((k,i)=>{if(k)o[k]=row.a[i]==null?"":String(row.a[i]).trim()});return o};
 const emptyObj=o=>!Object.values(o).some(v=>v!=="");
 const vmapAll=()=>new Map(VILLAGES.map(v=>[nz(v),v]));
-function sheetKind(name,rows){const n=nz(name);if(/^lists$/i.test(name)||n.includes("راهنما"))return null;if(n.includes("یادداشت"))return"note";if(n.includes("آمار"))return"stat";if(n.includes("نمایندگ")||n.includes("کمیته"))return"rep";if(n.includes("بازدید"))return"vis";if(n.includes("آرشیف")||n.includes("پوستر"))return"arc";if(n.includes("خانواده"))return"fam";
+function sheetKind(name,rows){const n=nz(name);if(/^lists$/i.test(name)||n.includes("راهنما"))return null;if(n.includes("یادداشت"))return"note";if(n.includes("تفکیک"))return"mah";if(["غنی","متوسط","فقیر","فقیرتر"].includes(n))return null;if(n.includes("آمار"))return"stat";if(n.includes("نمایندگ")||n.includes("کمیته"))return"rep";if(n.includes("بازدید"))return"vis";if(n.includes("آرشیف")||n.includes("پوستر"))return"arc";if(n.includes("خانواده"))return"fam";
  const hs=rows.slice(0,6).flatMap(r=>(r.a||[]).map(h=>nz(h)));const has=k=>hs.includes(nz(k));if(has("شماره بازدید")||has("عنوان بازدید"))return"vis";if(has("بخش")&&has("اسم"))return"rep";if(has("وضعیت")&&has("اسم"))return"fam";return null}
 function parseFam(rows){const R={ok:[],bad:[],skip:0},m=mapHdr(rows,M_FAM);if(!m||!m.hdr.includes("name")||!m.hdr.includes("village")){R.err="سربرگ ستون‌ها درست نیست (قریه و اسم لازم است)";return R}
- const vm=vmapAll(),seen=new Set(db.fam.filter(x=>x.idNo).map(x=>nz(x.idNo)));
+ const vm=vmapAll(),seen=new Set(db.fam.filter(x=>x.idNo).map(x=>nz(x.idNo))),famKeys=new Set(db.fam.map(x=>[x.village,nz(x.mahala),nz(x.name),nz(x.father),nz(x.formNo)].join("|")));
  m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(emptyObj(o))return;const es=nz(o.econ);if(es==="غنی"||es==="متوسط"){R.skip++;return}
-  const err=[],v=vm.get(nz(o.village));if(!v)err.push("قریه درست نیست");const e=es==="فقیرتر"?"فقیرتر":es==="فقیر"?"فقیر":"";if(!e)err.push("وضعیت باید فقیر یا فقیرتر باشد");
+  const err=[],v=vm.get(nz(o.village));if(!v)err.push("قریه درست نیست");const e=es==="فقیرتر"?"فقیرتر":es==="فقیر"?"فقیر":"";if(v&&e){const fk=[v,nz(o.mahala),nz(o.name),nz(o.father),nz(o.formNo)].join("|");if(famKeys.has(fk)){R.dup=(R.dup||0)+1;return}famKeys.add(fk)}if(!e)err.push("وضعیت باید فقیر یا فقیرتر باشد");
   if(!o.mahala)err.push("محله خالی است");if(!o.name)err.push("اسم خالی است");
   let head=nz(o.head)==="مرد"?"مرد":nz(o.head)==="زن"?"زن":"";if(e==="فقیرتر"&&!head)err.push("سرپرست (مرد یا زن) لازم است")
   const ml=num(o.males),fl=num(o.females);if(ml===null)err.push("تعداد ذکور درست نیست");if(fl===null)err.push("تعداد اناث درست نیست");
@@ -351,11 +353,24 @@ function parseFam(rows){const R={ok:[],bad:[],skip:0},m=mapHdr(rows,M_FAM);if(!m
   R.ok.push({village:v,mahala:norm(o.mahala),econ:e,name:o.name,father:o.father||"",idNo:o.idNo||"",formNo:o.formNo||"",phone:o.phone||"",males:poorer?ml:0,females:poorer?fl:0,head,h100:poorer&&t("h100"),h230:poorer&&t("h230"),w230:man&&t("w230"),wName:man&&t("w230")?(o.wName||""):"",d230:man&&t("d230"),dName:man&&t("d230")?(o.dName||""):""})});return R}
 function parseStat(rows){const R={ok:[],bad:[]},m=mapHdr(rows,M_STAT);if(!m||!m.hdr.includes("cat")||!m.hdr.includes("mahala")){R.err="سربرگ ستون‌ها درست نیست (قریه، محله، وضعیت)";return R}
  const vm=vmapAll(),seen=new Set();
- m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(emptyObj(o))return;const err=[],v=vm.get(nz(o.village));if(!v)err.push("قریه درست نیست");const c=nz(o.cat)==="غنی"?"غنی":nz(o.cat)==="متوسط"?"متوسط":nz(o.cat)==="فقیر"?"فقیر":"";if(!c)err.push("وضعیت باید غنی، متوسط یا فقیر باشد");if(!o.mahala)err.push("محله خالی است");
-  let hM=num(o.headM),hF=num(o.headF);const ml=num(o.males),fl=num(o.females);if(c==="فقیر"){hM=0;hF=0}if([hM,hF,ml,fl].includes(null))err.push("عددها درست نیست");else if(["headM","headF","males","females"].every(k=>(o[k]||"")===""))err.push("عددها را وارد کنید");
-  const k=v+"|"+nz(o.mahala)+"|"+c;if(seen.has(k))err.push("این محله و وضعیت در فایل تکرار شده");
-  if(!err.length&&(ml+fl)<(hM+hF))err.push("مجموع افراد از تعداد خانواده کمتر است");
-  if(err.length){R.bad.push({n:row.n,e:err.join("، "),name:o.mahala});return}seen.add(k);R.ok.push({village:v,mahala:norm(o.mahala),cat:c,headM:hM,headF:hF,families:hM+hF,males:ml,females:fl})});return R}
+ m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(emptyObj(o))return;const es=nz(o.cat);if(es==="فقیرتر")return;
+  const err=[],v=vm.get(nz(o.village));if(!v)err.push("قریه درست نیست");const c=es==="غنی"?"غنی":es==="متوسط"?"متوسط":es==="فقیر"?"فقیر":"";if(!c)err.push("وضعیت باید غنی، متوسط یا فقیر باشد");if(!o.mahala)err.push("محله خالی است");
+  let hM=num(o.headM),hF=num(o.headF);const ml=num(o.males),fl=num(o.females),fc=num(o.families);if([hM,hF,ml,fl,fc].includes(null))err.push("عددها درست نیست");
+  if(err.length){R.bad.push({n:row.n,e:err.join("، "),name:o.mahala});return}
+  if(c==="فقیر"){hM=0;hF=0}
+  const fam=c==="فقیر"?0:Math.max(hM+hF,fc||0);if(fam===0&&ml===0&&fl===0)return;
+  const k=v+"|"+nz(o.mahala)+"|"+c;if(seen.has(k)){R.bad.push({n:row.n,e:"این محله و وضعیت در فایل تکرار شده",name:o.mahala});return}seen.add(k);
+  R.ok.push({village:v,mahala:norm(o.mahala),cat:c,headM:hM,headF:hF,families:fam,males:ml,females:fl})});return R}
+function parseMah(rows){const R={ok:[],bad:[],stats:[]},m=mapHdr(rows,M_MAH);if(!m||!m.hdr.includes("mahala")||!m.hdr.includes("village")){R.err="سربرگ ستون‌ها درست نیست (قریه، محله)";return R}
+ const KM={"خانواده":"families","سرپرستمرد":"headM","سرپرستزن":"headF","ذکور":"males","اناث":"females"};const W={};
+ (m.h||[]).forEach((h,i)=>{const t=nz(h).match(/^(غنی|متوسط|فقیر|فقیرتر)[–—\-]*(خانواده|سرپرستمرد|سرپرستزن|ذکور|اناث)$/);if(t)W[i]=[t[1],KM[t[2]]]});
+ const vm=vmapAll(),seen=new Set(db.mahalas.map(x=>x.village+"|"+nz(x.mahala)));
+ m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(!o.village&&!o.mahala)return;const err=[],v=vm.get(nz(o.village));if(!v)err.push("قریه درست نیست");if(!o.mahala)err.push("محله خالی است");
+  const C={};if(!err.length){for(const i in W){const cat=W[i][0],k=W[i][1];C[cat]=C[cat]||{};const n=num(row.a[i]);if(n===null)err.push("عدد درست نیست («"+cat+" – "+k+"»)");else C[cat][k]=n}}
+  if(err.length){R.bad.push({n:row.n,e:err.join("، "),name:o.mahala});return}
+  const k0=v+"|"+nz(o.mahala);if(!seen.has(k0)){seen.add(k0);R.ok.push({village:v,mahala:norm(o.mahala)})}
+  ["غنی","متوسط","فقیر"].forEach(cat=>{const c=C[cat];if(!c)return;let hM=c.headM||0,hF=c.headF||0;const ml=c.males||0,fl=c.females||0;const fam=cat==="فقیر"?0:Math.max(hM+hF,c.families||0);if(cat==="فقیر"){hM=0;hF=0}if(fam===0&&ml===0&&fl===0)return;
+   R.stats.push({village:v,mahala:norm(o.mahala),cat,headM:hM,headF:hF,families:fam,males:ml,females:fl})})});return R}
 function parseRep(rows){const R={ok:[],bad:[]},m=mapHdr(rows,M_REP);if(!m||!m.hdr.includes("type")||!m.hdr.includes("name")){R.err="سربرگ ستون‌ها درست نیست (بخش، قریه، اسم)";return R}
  const vm=vmapAll(),tm=new Map(REPTYPES.map(t=>[nz(t),t]));
  m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(emptyObj(o))return;const err=[],v=vm.get(nz(o.village)),t=tm.get(nz(o.type));if(!v)err.push("قریه درست نیست");if(!t)err.push("بخش از فهرست نیست");if(!o.name)err.push("اسم خالی است");
@@ -375,10 +390,10 @@ function parseArc(rows){const R={ok:[],bad:[]},m=mapHdr(rows,M_ARC);if(!m||!m.hd
  const vm=vmapAll(),pm=new Map(POSTERS.map(p=>[nz(p),p]));
  m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(emptyObj(o))return;const err=[],v=vm.get(nz(o.village)),t=pm.get(nz(o.type));if(!v)err.push("قریه درست نیست");if(!t)err.push("نوع از فهرست نیست");const d=toDate(o.date);if(d===null)err.push("تاریخ درست نیست");
   if(err.length){R.bad.push({n:row.n,e:err.join("، "),name:o.type});return}R.ok.push({village:v,type:t,date:d||today(),note:o.note||""})});return R}
-const KLAB={note:"یادداشت روزمره",fam:"خانواده‌ها (فقیر و فقیرتر)",stat:"آمار غنی و متوسط",rep:"نمایندگان و کمیته‌ها",vis:"بازدیدها",arc:"آرشیف پوستر و نقشه"};
+const KLAB={mah:"تفکیک محله (فهرست محلات)",note:"یادداشت روزمره",fam:"خانواده‌ها (فقیر و فقیرتر)",stat:"آمار غنی و متوسط",rep:"نمایندگان و کمیته‌ها",vis:"بازدیدها",arc:"آرشیف پوستر و نقشه"};
 async function importFile(file){if(!file)return;if(!can("fam"))return toast("فقط مدیر می‌تواند وارد کند");
- try{const sheets=/\.csv$/i.test(file.name)?[{name:"csv",rows:readCsv(await file.text())}]:await readXlsx(await file.arrayBuffer());
-  const P={fam:parseFam,stat:parseStat,rep:parseRep,vis:parseVis,arc:parseArc,note:parseNote},R={};
+ try{const sheets=/\.csv$/i.test(file.name)?[{name:"csv",rows:readCsv(await file.text())}]:await readXlsx(await file.arrayBuffer(),nm=>{const q=nz(nm);return["غنی","متوسط","فقیر","فقیرتر","راهنما"].includes(q)||q.toLowerCase()==="lists"});
+  const P={fam:parseFam,stat:parseStat,rep:parseRep,vis:parseVis,arc:parseArc,note:parseNote,mah:parseMah},R={};
   sheets.forEach(s=>{const k=sheetKind(s.name,s.rows);if(k&&!R[k])R[k]=P[k](s.rows)});
   if(!Object.keys(R).length)return toast("هیچ برگه‌ای شناخته نشد. از قالب آماده استفاده کنید.");
   showImport(R)}catch(e){console.log(e);toast("فایل خوانده نشد. فایل .xlsx یا .csv را انتخاب کنید.")}}
@@ -387,10 +402,12 @@ function applyImport(R){const d=today();let n=0;
  (R.stat?R.stat.ok:[]).forEach(o=>{const ex=db.stats.find(s=>s.village===o.village&&norm(s.mahala)===norm(o.mahala)&&s.cat===o.cat);if(ex){Object.assign(ex,o,{date:d});touch("stats",ex)}else{const r={...o,id:newId(),date:d};db.stats.push(r);touch("stats",r)}n++});
  (R.rep?R.rep.ok:[]).forEach(o=>{const r={...o,id:newId(),created:d};db.rep.push(r);touch("rep",r);n++});
  (R.vis?R.vis.ok:[]).forEach(o=>{const ex=db.vis.find(s=>s.village===o.village&&s.no===o.no);if(ex){Object.assign(ex,o,{upd:d});touch("vis",ex)}else{const r={...o,id:newId(),upd:d,photos:[]};db.vis.push(r);touch("vis",r)}n++});
+ (R.mah?R.mah.ok:[]).forEach(o=>{const r={...o,id:newId(),created:d};db.mahalas.push(r);touch("mahalas",r);n++});
+ (R.mah&&R.mah.stats?R.mah.stats:[]).forEach(o=>{const ex=db.stats.find(s=>s.village===o.village&&norm(s.mahala)===norm(o.mahala)&&s.cat===o.cat);if(ex){Object.assign(ex,o,{date:d});touch("stats",ex)}else{const r={...o,id:newId(),date:d};db.stats.push(r);touch("stats",r)}n++});
  (R.note?R.note.ok:[]).forEach(o=>{const r={...o,id:newId(),created:d,upd:d};db.notes.push(r);touch("notes",r);n++});
  (R.arc?R.arc.ok:[]).forEach(o=>{const r={...o,id:newId(),files:[]};db.arc.push(r);touch("arc",r);n++});return n}
 function showImport(R){const ov=document.createElement("div");ov.className="ov";let total=0,errs=[];
- const lines=Object.keys(R).map(k=>{const r=R[k];total+=r.ok.length;if(r.err)errs.push(KLAB[k]+": "+r.err);r.bad.forEach(b=>errs.push(KLAB[k]+" – ردیف "+b.n+(b.name?" ("+esc(b.name)+")":"")+": "+esc(b.e)));return`<div class="row" style="padding:4px 0"><span>${KLAB[k]}</span><span><b>${r.ok.length}</b> آماده • <span style="color:var(--red)">${r.bad.length+(r.err?1:0)}</span> مشکل${r.skip?" • "+r.skip+" غنی/متوسط نادیده":""}</span></div>`}).join("");
+ const lines=Object.keys(R).map(k=>{const r=R[k];const cnt=r.ok.length+(r.stats?r.stats.length:0);total+=cnt;if(r.err)errs.push(KLAB[k]+": "+r.err);r.bad.forEach(b=>errs.push(KLAB[k]+" – ردیف "+b.n+(b.name?" ("+esc(b.name)+")":"")+": "+esc(b.e)));return`<div class="row" style="padding:4px 0"><span>${KLAB[k]}</span><span><b>${cnt}</b> آماده • <span style="color:var(--red)">${r.bad.length+(r.err?1:0)}</span> مشکل${r.skip?" • "+r.skip+" غنی/متوسط نادیده":""}${r.dup?" • "+r.dup+" قبلاً ثبت‌شده":""}</span></div>`}).join("");
  ov.innerHTML=`<div class="md"><h2 style="margin-top:0">وارد کردن از Excel</h2><div class="card">${lines}</div>${errs.length?`<div class="card" style="max-height:220px;overflow:auto;font-size:14px">${errs.slice(0,60).join("<br>")}${errs.length>60?"<br>…":""}</div>`:""}<p class="muted">ردیف‌های مشکل‌دار وارد نمی‌شود. آمار محله‌ها، بازدیدها و آرشیف اگر قبلاً ثبت باشد، تازه می‌شود.</p><div class="row" style="margin-top:12px">${total?`<button class="b" id="go">وارد کن (${total})</button>`:"<span></span>"}<button class="b o" id="no">لغو</button></div></div>`;
  document.body.appendChild(ov);ov.querySelector("#no").onclick=()=>ov.remove();const go=ov.querySelector("#go");
  if(go)go.onclick=async()=>{go.disabled=true;const n=applyImport(R);await save();ov.remove();render();toast(n+" مورد وارد شد")}}
@@ -404,25 +421,28 @@ const shamsiTxt=iso=>{const p=iso.split("-").map(Number),j=g2j(p[0],p[1],p[2]);r
 const fmtDay=iso=>{const p=iso.split("-").map(Number),j=g2j(p[0],p[1],p[2]);return WDAY[new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay()]+" "+j[2]+" "+SMON[j[1]-1]+" "+j[0]};
 function notesFiltered(){const f=flt.note,rng=f.r||"month",t0=today(),tp=t0.split("-").map(Number),tj=g2j(tp[0],tp[1],tp[2]);
  const inR=n=>{if(rng==="all")return true;if(rng==="today")return n.date===t0;if(rng==="30")return n.date<=t0&&(Date.parse(t0)-Date.parse(n.date))<=30*864e5;const p=n.date.split("-").map(Number),j=g2j(p[0],p[1],p[2]);return j[0]===tj[0]&&j[1]===tj[1]};
- return db.notes.filter(n=>inR(n)&&(!f.q||[n.place,n.activity,n.village].join(" ").includes(f.q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)}
+ return db.notes.filter(n=>inR(n)&&(!f.k||(n.kind||"فعالیت")===f.k)&&(!f.q||[n.place,n.activity,n.village,n.participants,n.topic,n.decisions].join(" ").includes(f.q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id)}
 function editNote(id,pre){const x=id?db.notes.find(n=>n.id===id):null;const iso=x?x.date:((pre&&pre.date)||today());
- form(x?"ویرایش یادداشت":"یادداشت روزمره جدید",[{k:"dateTxt",l:"تاریخ (شمسی مثل 1405/08/30 یا میلادی)",req:1},{k:"village",l:"قریه (اختیاری)",t:"select",o:VILLAGES},{k:"place",l:"کجا رفتید؟"},{k:"activity",l:"چه کاری کردید؟",t:"area",req:1}],x?{...x,dateTxt:shamsiTxt(x.date)}:{dateTxt:shamsiTxt(iso),village:(pre&&pre.village)||""},t=>{
+ form(x?"ویرایش یادداشت":"یادداشت روزمره جدید",[{k:"dateTxt",l:"تاریخ (شمسی مثل 1405/08/30 یا میلادی)",req:1},{k:"kind",l:"نوع",t:"select",o:["فعالیت","جلسه"],def:"فعالیت"},{k:"village",l:"قریه (اختیاری)",t:"select",o:VILLAGES},{k:"place",l:"کجا رفتید؟"},{k:"participants",l:"با چه کسانی جلسه داشتید؟ (مثلاً سایت منیجر)",show:v=>v.kind==="جلسه"},{k:"topic",l:"موضوع جلسه",show:v=>v.kind==="جلسه"},{k:"activity",l:"شرح (چه کاری کردید یا در جلسه چه گفته شد)",t:"area",req:1},{k:"decisions",l:"تصمیم‌ها و کارهای بعدی",t:"area",show:v=>v.kind==="جلسه"}],x?{...x,dateTxt:shamsiTxt(x.date)}:{dateTxt:shamsiTxt(iso),village:(pre&&pre.village)||""},t=>{
   const d=toDate(t.dateTxt);if(!d)return"تاریخ درست نیست (مثلاً 1405/08/30)";
-  const rec={date:d,village:t.village||"",place:t.place||"",activity:t.activity,upd:today()};let r=x;if(x)Object.assign(x,rec);else{r={...rec,id:newId(),created:today()};db.notes.push(r)}touch("notes",r)},x?null:{again:t=>editNote(0,{date:toDate(t.dateTxt)||iso,village:t.village})})}
+  const rec={date:d,kind:t.kind==="جلسه"?"جلسه":"فعالیت",village:t.village||"",place:t.place||"",participants:t.participants||"",topic:t.topic||"",activity:t.activity,decisions:t.decisions||"",upd:today()};let r=x;if(x)Object.assign(x,rec);else{r={...rec,id:newId(),created:today()};db.notes.push(r)}touch("notes",r)},x?null:{again:t=>editNote(0,{date:toDate(t.dateTxt)||iso,village:t.village})})}
+function viewMah(){const v=flt.mah.v||VILLAGES[0];flt.mah.v=v;const L=db.mahalas.filter(x=>x.village===v).sort((a,b)=>a.mahala.localeCompare(b.mahala,"fa"));
+ return`<div class="bar">${vsel("mah",false)}${can("mah")?`<button class="b" onclick="editMah('${v}')">+ افزودن محله</button>`:""}<button class="b o" onclick="exportMahala('${v}')">Excel</button></div><p class="muted">نام محله‌های هر قریه را یک بار اینجا بنویسید. بعد در فورم‌ها پیشنهاد می‌شود و تعداد غنی، متوسط، فقیر، فقیرتر و ذکور و اناث هر محله خودکار حساب می‌شود.</p>${mahalaCard(v)||`<div class="card muted">هنوز محله‌ای برای این قریه ثبت نشده است.</div>`}<div class="card"><b>محله‌های ثبت‌شده (${L.length})</b>${L.map(x=>`<div class="row" style="padding:5px 0;border-top:1px solid var(--line)"><span>${esc(x.mahala)}</span>${ROLES[role].del?`<button class="b d" onclick="del('mahalas',${x.id})">حذف</button>`:""}</div>`).join("")||'<div class="muted">—</div>'}</div>`}
+function editMah(v){form("افزودن محله – "+v,[{k:"mahala",l:"نام محله (مثلاً: محله فلانی)",req:1}],{},t=>{const m=norm(t.mahala);if(db.mahalas.some(x=>x.village===v&&norm(x.mahala)===m))return"این محله قبلاً ثبت شده";const r={id:newId(),village:v,mahala:m,created:today()};db.mahalas.push(r);touch("mahalas",r)},{again:()=>editMah(v)})}
 function viewNote(){const f=flt.note,rng=f.r||"month",tp=today().split("-").map(Number),tj=g2j(tp[0],tp[1],tp[2]);const l=notesFiltered();
- let h=`<div class="bar"><select data-f="note" data-g="r"><option value="today" ${rng==="today"?"selected":""}>امروز</option><option value="30" ${rng==="30"?"selected":""}>۳۰ روز اخیر</option><option value="month" ${rng==="month"?"selected":""}>این ماه (${SMON[tj[1]-1]})</option><option value="all" ${rng==="all"?"selected":""}>همه</option></select><input data-f="note" data-g="q" placeholder="جستجو در یادداشت‌ها" value="${esc(f.q||"")}">${can("note")?`<button class="b" onclick="editNote(0)">+ یادداشت جدید</button>`:""}<button class="b o" onclick="exportNotes()">Excel</button><button class="b o" onclick="printNotes()">چاپ / PDF</button></div><p class="muted">${l.length} یادداشت • برای روزهای گذشته، هنگام نوشتن تاریخ را عوض کنید</p>`;
+ let h=`<div class="bar"><select data-f="note" data-g="r"><option value="today" ${rng==="today"?"selected":""}>امروز</option><option value="30" ${rng==="30"?"selected":""}>۳۰ روز اخیر</option><option value="month" ${rng==="month"?"selected":""}>این ماه (${SMON[tj[1]-1]})</option><option value="all" ${rng==="all"?"selected":""}>همه</option></select><select data-f="note" data-g="k"><option value="">همه نوع‌ها</option><option ${f.k==="جلسه"?"selected":""}>جلسه</option><option ${f.k==="فعالیت"?"selected":""}>فعالیت</option></select><input data-f="note" data-g="q" placeholder="جستجو در یادداشت‌ها" value="${esc(f.q||"")}">${can("note")?`<button class="b" onclick="editNote(0)">+ یادداشت جدید</button>`:""}<button class="b o" onclick="exportNotes()">Excel</button><button class="b o" onclick="printNotes()">چاپ / PDF</button></div><p class="muted">${l.length} یادداشت • برای روزهای گذشته، هنگام نوشتن تاریخ را عوض کنید</p>`;
  let last="";l.forEach(n=>{if(n.date!==last){last=n.date;h+=`<div style="margin:14px 0 6px;font-weight:700;color:var(--teal)">${fmtDay(n.date)} <span class="muted">(${n.date})</span></div>`}
-  h+=`<div class="card"><div class="row"><b>${esc(n.place||"—")}</b><span>${n.village?`<span class="tag">${n.village}</span>`:""}</span></div><div style="white-space:pre-wrap;margin-top:4px">${esc(n.activity)}</div><div class="row" style="margin-top:6px"><span></span><span>${can("note")?`<button class="b o" onclick="editNote(${n.id})">ویرایش</button> `:""}${ROLES[role].del?`<button class="b d" onclick="del('notes',${n.id})">حذف</button>`:""}</span></div></div>`});
+  h+=`<div class="card"><div class="row"><b>${esc(n.place||"—")}</b><span>${n.kind==="جلسه"?`<span class="tag warn">جلسه</span> `:""}${n.village?`<span class="tag">${n.village}</span>`:""}</span></div>${n.kind==="جلسه"?`<div class="muted">${n.participants?"با: "+esc(n.participants):""}${n.topic?" • موضوع: "+esc(n.topic):""}</div>`:""}<div style="white-space:pre-wrap;margin-top:4px">${esc(n.activity)}</div>${n.decisions?`<div style="white-space:pre-wrap;margin-top:6px"><b>تصمیم‌ها:</b> ${esc(n.decisions)}</div>`:""}<div class="row" style="margin-top:6px"><span></span><span>${can("note")?`<button class="b o" onclick="editNote(${n.id})">ویرایش</button> `:""}${ROLES[role].del?`<button class="b d" onclick="del('notes',${n.id})">حذف</button>`:""}</span></div></div>`});
  return h+(l.length?"":`<div class="card muted">یادداشتی برای این بازه نیست. «+ یادداشت جدید» را بزنید.</div>`)}
-function exportNotes(){csv("daily-notes.csv",[["تاریخ شمسی","تاریخ میلادی","قریه","جای","فعالیت"],...[...db.notes].sort((a,b)=>a.date.localeCompare(b.date)).map(n=>[shamsiTxt(n.date),n.date,n.village,n.place,n.activity])])}
-function printNotes(){const l=notesFiltered().reverse();printHTML(`<h2>یادداشت روزمره</h2><table><tr><th>تاریخ</th><th>قریه</th><th>جای</th><th>فعالیت</th></tr>${l.map(n=>`<tr><td>${fmtDay(n.date)}<br>${n.date}</td><td>${esc(n.village)}</td><td>${esc(n.place)}</td><td>${esc(n.activity)}</td></tr>`).join("")}</table>`)}
+function exportNotes(){csv("daily-notes.csv",[["تاریخ شمسی","تاریخ میلادی","نوع","قریه","جای","شرکت‌کنندگان","موضوع","شرح","تصمیم‌ها"],...[...db.notes].sort((a,b)=>a.date.localeCompare(b.date)).map(n=>[shamsiTxt(n.date),n.date,n.kind||"فعالیت",n.village,n.place,n.participants,n.topic,n.activity,n.decisions])])}
+function printNotes(){const l=notesFiltered().reverse();printHTML(`<h2>یادداشت روزمره</h2><table><tr><th>تاریخ</th><th>نوع</th><th>قریه / جای</th><th>شرح</th><th>تصمیم‌ها</th></tr>${l.map(n=>`<tr><td>${fmtDay(n.date)}<br>${n.date}</td><td>${n.kind||"فعالیت"}</td><td>${esc(n.village)} ${esc(n.place)}${n.participants?"<br>با: "+esc(n.participants):""}${n.topic?"<br>موضوع: "+esc(n.topic):""}</td><td>${esc(n.activity)}</td><td>${esc(n.decisions||"")}</td></tr>`).join("")}</table>`)}
 const noteBanner=()=>{if(viewOnly()||window.VIEWER||window.EMBED||db.notes.some(n=>n.date===today()))return"";return`<div class="card" style="border-color:var(--ochre)"><b>یادداشت امروز را هنوز ننوشته‌اید</b> <button class="b" onclick="editNote(0)">نوشتن یادداشت</button></div>`};
 function parseNote(rows){const R={ok:[],bad:[]},m=mapHdr(rows,M_NOTE);if(!m||!m.hdr.includes("activity")){R.err="سربرگ ستون‌ها درست نیست (تاریخ، فعالیت)";return R}
  const vm=vmapAll(),seen=new Set(db.notes.map(n=>n.date+"|"+nz(n.place)+"|"+nz(n.activity)));
  m.data.forEach(row=>{const o=rowObj(m.hdr,row);if(emptyObj(o))return;const err=[],d=toDate(o.date);if(!d)err.push("تاریخ درست نیست (مثلاً 1405/08/30)");if(!o.activity)err.push("فعالیت خالی است");
   let v="";if(o.village){v=vm.get(nz(o.village))||"";if(!v)err.push("قریه درست نیست")}
   const k=d+"|"+nz(o.place)+"|"+nz(o.activity);if(!err.length&&seen.has(k))err.push("تکراری است");
-  if(err.length){R.bad.push({n:row.n,e:err.join("، "),name:(o.activity||"").slice(0,20)});return}seen.add(k);R.ok.push({date:d,village:v,place:o.place||"",activity:o.activity})});return R}
+  if(err.length){R.bad.push({n:row.n,e:err.join("، "),name:(o.activity||"").slice(0,20)});return}seen.add(k);R.ok.push({date:d,kind:nz(o.kind)==="جلسه"?"جلسه":"فعالیت",village:v,place:o.place||"",participants:o.participants||"",topic:o.topic||"",activity:o.activity,decisions:o.decisions||""})});return R}
 function banner(){return noteBanner()+banner0()}
 function banner0(){if(window.VIEWER){const n=db.fam.length+db.rep.length+db.vis.length;const d=localStorage.getItem("av_viewdate");return`<div class="card"><b>برنامه مشاهده</b><br><span class="muted">${n?"آخرین به‌روزرسانی معلومات: "+(d||"-"):"هنوز معلومات بارگذاری نشده است."}</span><div style="margin-top:8px"><button class="b" onclick="pickView()">بارگذاری / به‌روزرسانی معلومات از فایل</button></div></div>`}
 if(viewOnly())return`<div class="card"><b>حالت مشاهده‌گر</b><br><span class="muted">فقط دیدن، جستجو، کاپی و خروجی Excel/PDF. ویرایش ممکن نیست.</span></div>`;
@@ -433,7 +453,7 @@ function pickView(){const i=document.createElement("input");i.type="file";i.acce
  i.oncancel=()=>{$("#role").value=role};i.click()}
 
 /* رندر */
-const views={note:viewNote,stat:viewStat,fam:viewFam,rep:viewRep,vis:viewVis,arc:viewArc,dash:viewDash};
+const views={mah:viewMah,note:viewNote,stat:viewStat,fam:viewFam,rep:viewRep,vis:viewVis,arc:viewArc,dash:viewDash};
 function render(){
   $("#nav").innerHTML=TABS.filter(([k])=>k!=="note"||!(viewOnly()||window.VIEWER||window.EMBED)).map(([k,t])=>`<button class="${tab===k?"on":""}" onclick="tab='${k}';render()">${t}</button>`).join("");
   $("#main").innerHTML=banner()+views[tab]();
